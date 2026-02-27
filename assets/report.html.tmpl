@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Interference Report — {{.GeneratedAt}}</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d2e;
+    --border: #2a2d3e;
+    --text: #e0e0e0;
+    --muted: #888;
+    --accent: #4e8cff;
+    --danger: #ff4e4e;
+    --warn: #ffb84e;
+    --success: #4eff8c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+    line-height: 1.6;
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.8em;
+    margin-bottom: 5px;
+    color: var(--accent);
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 30px;
+    font-size: 0.9em;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 30px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    text-align: center;
+  }
+  .stat-card .label {
+    font-size: 0.8em;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .stat-card .value {
+    font-size: 1.8em;
+    font-weight: 700;
+    margin-top: 5px;
+  }
+  .stat-card .unit {
+    font-size: 0.7em;
+    color: var(--muted);
+  }
+  .value-good { color: var(--success); }
+  .value-warn { color: var(--warn); }
+  .value-bad { color: var(--danger); }
+  .chart-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .chart-container h2 {
+    font-size: 1.1em;
+    margin-bottom: 15px;
+    color: var(--accent);
+  }
+  .chart-container canvas {
+    width: 100% !important;
+    max-height: 300px;
+  }
+  .events-table {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+  }
+  .events-table h2 {
+    font-size: 1.1em;
+    margin-bottom: 15px;
+    color: var(--accent);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9em;
+  }
+  th {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 2px solid var(--border);
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 0.8em;
+    letter-spacing: 1px;
+  }
+  td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  tr:last-child td { border-bottom: none; }
+  .severity-warning { color: var(--warn); }
+  .severity-major { color: var(--danger); }
+  .severity-sustained { color: #ff2020; font-weight: bold; }
+  .no-events {
+    color: var(--success);
+    text-align: center;
+    padding: 30px;
+    font-size: 1.1em;
+  }
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.8em;
+    margin-top: 30px;
+    padding-bottom: 20px;
+  }
+</style>
+</head>
+<body>
+
+<h1>📡 WiFi Interference Report</h1>
+<p class="subtitle">Generated {{.GeneratedAt}} · Test duration: {{.Summary.DurationStr}}</p>
+
+<!-- Summary Cards -->
+<div class="grid">
+  <div class="stat-card">
+    <div class="label">Packets Sent</div>
+    <div class="value">{{.Summary.TotalSent}}</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Packets Lost</div>
+    <div class="value {{.Summary.LossClass}}">{{.Summary.TotalLost}}</div>
+    <div class="unit">{{printf "%.2f" .Summary.LossPct}}%</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Avg RTT</div>
+    <div class="value">{{.Summary.AvgRTTStr}}</div>
+    <div class="unit">ms</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">P95 RTT</div>
+    <div class="value">{{.Summary.P95RTTStr}}</div>
+    <div class="unit">ms</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Max RTT</div>
+    <div class="value">{{.Summary.MaxRTTStr}}</div>
+    <div class="unit">ms</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Avg Jitter</div>
+    <div class="value">{{.Summary.AvgJitterStr}}</div>
+    <div class="unit">ms</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Disruptions</div>
+    <div class="value {{if gt .Summary.Disruptions 0}}value-bad{{else}}value-good{{end}}">{{.Summary.Disruptions}}</div>
+    <div class="unit">{{.Summary.DisruptionTimeStr}} total</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Latency Spikes</div>
+    <div class="value {{if gt .Summary.LatencySpikes 0}}value-warn{{else}}value-good{{end}}">{{.Summary.LatencySpikes}}</div>
+    <div class="unit">&gt;3× median</div>
+  </div>
+</div>
+
+<!-- Packet Loss Chart -->
+<div class="chart-container">
+  <h2>📉 Packet Loss Over Time</h2>
+  <canvas id="lossChart"></canvas>
+</div>
+
+<!-- RTT Chart -->
+<div class="chart-container">
+  <h2>📊 Round-Trip Time Over Time</h2>
+  <canvas id="rttChart"></canvas>
+</div>
+
+<!-- Interference Score Chart -->
+<div class="chart-container">
+  <h2>🔥 Interference Score Over Time</h2>
+  <canvas id="scoreChart"></canvas>
+</div>
+
+<!-- Disruption Events Table -->
+<div class="events-table">
+  <h2>⚠️ Disruption Events</h2>
+  {{if .Events}}
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Start Time</th>
+        <th>Duration</th>
+        <th>Packets Lost</th>
+        <th>Severity</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range $i, $e := .Events}}
+      <tr>
+        <td>{{inc $i}}</td>
+        <td>{{$e.StartTimeStr}}</td>
+        <td>{{$e.DurationStr}}</td>
+        <td>{{$e.PacketsLost}}</td>
+        <td class="severity-{{lower $e.Severity}}">{{$e.Severity}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="no-events">✅ No disruption events detected during this test.</div>
+  {{end}}
+</div>
+
+<!-- Latency Spikes Table -->
+<div class="events-table">
+  <h2>⚡ Latency Spikes (RTT &gt; 3× Median)</h2>
+  {{if .Spikes}}
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Time</th>
+        <th>RTT (ms)</th>
+        <th>Median (ms)</th>
+        <th>Factor</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range $i, $s := .LimitedSpikes}}
+      <tr>
+        <td>{{inc $i}}</td>
+        <td>{{$s.TimeStr}}</td>
+        <td>{{$s.RTTStr}}</td>
+        <td>{{$s.MedianStr}}</td>
+        <td>{{$s.FactorStr}}×</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{if gt (len .Spikes) 50}}
+  <p style="color: var(--muted); padding: 10px; font-size: 0.9em;">
+    Showing 50 of {{len .Spikes}} spikes.
+  </p>
+  {{end}}
+  {{else}}
+  <div class="no-events">✅ No significant latency spikes detected.</div>
+  {{end}}
+</div>
+
+<footer>
+  WiFi Interference Analyzer · Report generated {{.GeneratedAt}}
+</footer>
+
+<!-- Chart.js -->
+<script>{{.ChartJS}}</script>
+
+<script>
+const buckets = {{.BucketsJSON}};
+
+const labels = buckets.map(b => b.t);
+const lossData = buckets.map(b => b.lp);
+const avgRTT = buckets.map(b => b.ar);
+const p95RTT = buckets.map(b => b.pr);
+const maxRTT = buckets.map(b => b.mr);
+const scores = buckets.map(b => b.sc);
+
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: false,
+  plugins: {
+    legend: {
+      labels: { color: '#888', font: { size: 11 } }
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: '#666', maxTicksLimit: 30, font: { size: 10 } },
+      grid: { color: '#1e2030' }
+    },
+    y: {
+      ticks: { color: '#666', font: { size: 10 } },
+      grid: { color: '#1e2030' }
+    }
+  }
+};
+
+// Loss chart
+new Chart(document.getElementById('lossChart'), {
+  type: 'bar',
+  data: {
+    labels: labels,
+    datasets: [{
+      label: 'Packet Loss %',
+      data: lossData,
+      backgroundColor: lossData.map(v => v > 50 ? '#ff4e4e' : v > 10 ? '#ffb84e' : '#4e8cff88'),
+      borderWidth: 0,
+      barPercentage: 1.0,
+      categoryPercentage: 1.0
+    }]
+  },
+  options: {
+    ...chartDefaults,
+    scales: {
+      ...chartDefaults.scales,
+      y: {
+        ...chartDefaults.scales.y,
+        min: 0,
+        max: 100,
+        title: { display: true, text: 'Loss %', color: '#888' }
+      }
+    },
+    plugins: {
+      ...chartDefaults.plugins,
+      tooltip: {
+        callbacks: {
+          title: (items) => items[0].label,
+          label: (item) => `Loss: ${item.parsed.y.toFixed(1)}%`
+        }
+      }
+    }
+  }
+});
+
+// RTT chart
+new Chart(document.getElementById('rttChart'), {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [
+      {
+        label: 'Avg RTT (ms)',
+        data: avgRTT,
+        borderColor: '#4e8cff',
+        backgroundColor: '#4e8cff22',
+        fill: true,
+        tension: 0.3,
+        pointRadius: 0,
+        borderWidth: 1.5
+      },
+      {
+        label: 'P95 RTT (ms)',
+        data: p95RTT,
+        borderColor: '#ffb84e',
+        backgroundColor: 'transparent',
+        fill: false,
+        tension: 0.3,
+        pointRadius: 0,
+        borderWidth: 1.5
+      },
+      {
+        label: 'Max RTT (ms)',
+        data: maxRTT,
+        borderColor: '#ff4e4e44',
+        backgroundColor: 'transparent',
+        fill: false,
+        tension: 0.3,
+        pointRadius: 0,
+        borderWidth: 1,
+        borderDash: [4, 4]
+      }
+    ]
+  },
+  options: {
+    ...chartDefaults,
+    scales: {
+      ...chartDefaults.scales,
+      y: {
+        ...chartDefaults.scales.y,
+        min: 0,
+        title: { display: true, text: 'RTT (ms)', color: '#888' }
+      }
+    }
+  }
+});
+
+// Interference score chart
+new Chart(document.getElementById('scoreChart'), {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [{
+      label: 'Interference Score',
+      data: scores,
+      borderColor: '#ff4e4e',
+      backgroundColor: scores.map(v => {
+        if (v > 0.5) return '#ff4e4e44';
+        if (v > 0.2) return '#ffb84e33';
+        return '#4eff8c11';
+      }),
+      fill: true,
+      tension: 0.3,
+      pointRadius: 0,
+      borderWidth: 1.5
+    }]
+  },
+  options: {
+    ...chartDefaults,
+    scales: {
+      ...chartDefaults.scales,
+      y: {
+        ...chartDefaults.scales.y,
+        min: 0,
+        max: 1,
+        title: { display: true, text: 'Score (0=clean, 1=severe)', color: '#888' }
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>
